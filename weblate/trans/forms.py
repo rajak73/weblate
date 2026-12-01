@@ -38,7 +38,7 @@ from translation_finder import DiscoveryResult, discover
 
 from weblate.accounts.forms import BaseTokenCreateForm, UserManageForm
 from weblate.accounts.models import AuditLog
-from weblate.auth.models import PROJECT_BOT_USERNAME_PREFIX, Group, User
+from weblate.auth.models import PROJECT_BOT_USERNAME_PREFIX, Group, TeamMembership, User
 from weblate.auth.utils import (
     validate_admin_team_assignment,
     validate_team_assignable_user,
@@ -1983,6 +1983,18 @@ class TeamAssignableUserMixin:
         return user
 
 
+def get_limit_languages_queryset(project: Project) -> LanguageQuerySet:
+    """Keep existing membership limits selectable after a language is removed."""
+    return Language.objects.filter(
+        Q(pk__in=project.languages)
+        | Q(
+            pk__in=TeamMembership.limit_languages.through.objects.filter(
+                teammembership__group__defining_project=project
+            ).values("language_id")
+        )
+    ).order()
+
+
 class UserContributionCleanupForm(UserManageForm):
     revert_edits = forms.BooleanField(
         required=False,
@@ -2025,7 +2037,7 @@ class UserAddTeamForm(TeamAssignableUserMixin, UserManageForm):
             if project is None:
                 msg = "Defining project ID exists without a project"
                 raise RuntimeError(msg)
-            languages = project.languages
+            languages = get_limit_languages_queryset(project)
         else:
             languages = Language.objects.order()
         limit_field.queryset = languages
@@ -5387,7 +5399,7 @@ class ProjectUserGroupForm(ProjectMemberManageForm):
         groups = list(groups_queryset)
         self.fields["groups"].queryset = groups_queryset
         selected_group_ids = self.get_selected_group_ids()
-        limit_language_queryset = project.languages
+        limit_language_queryset = get_limit_languages_queryset(project)
         if limit_language_choices is None:
             limit_language_choices = get_language_code_choices(limit_language_queryset)
         for group in groups:

@@ -9,6 +9,7 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Preserved :ref:`team <perm-check>` membership language limits when their language is no longer in the project.
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility

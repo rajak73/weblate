@@ -55,6 +55,7 @@ from weblate.trans.forms import (
     ProjectUserGroupForm,
     UserBlockForm,
     UserContributionCleanupForm,
+    get_limit_languages_queryset,
 )
 from weblate.trans.models import Project
 from weblate.trans.tasks import (
@@ -327,7 +328,7 @@ def project_user_groups(request: AuthenticatedHttpRequest, project, user_id: int
     )
 
     setup_project_group_edit_form(
-        user, obj, groups, get_language_code_choices(obj.languages)
+        user, obj, groups, get_language_code_choices(get_limit_languages_queryset(obj))
     )
 
     return render(
