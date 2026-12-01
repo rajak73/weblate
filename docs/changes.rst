@@ -9,6 +9,7 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Required :ref:`profile access <privacy-configuration>` to filter projects by another user's watched or managed projects.
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility
