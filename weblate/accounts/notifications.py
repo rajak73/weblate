@@ -495,18 +495,24 @@ class Notification:
             context = self.get_context(change, subscription, extracontext)
             subject = self.render_template("_subject.txt", context)
             context["subject"] = subject
-            LOGGER.info(
-                "sending notification %s on %s to %s",
-                self.get_name(),
-                context["component"],
-                email,
-            )
-            self.send(
-                email,
-                subject,
-                self.render_template(".html", context),
-                self.get_headers(context),
-            )
+            try:
+                body = self.render_template(".html", context)
+            except Exception:
+                report_error("Could not render notification", level="critical")
+                LOGGER.exception(
+                    "sending notification %s on %s to %s failed",
+                    self.get_name(),
+                    context["component"],
+                    email,
+                )
+            else:
+                LOGGER.info(
+                    "sending notification %s on %s to %s",
+                    self.get_name(),
+                    context["component"],
+                    email,
+                )
+                self.send(email, subject, body, self.get_headers(context))
 
     def _convert_change_skip(self, change: Change) -> Change:
         return change

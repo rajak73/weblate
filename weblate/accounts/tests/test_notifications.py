@@ -808,6 +808,30 @@ class NotificationTest(ReusableViewTestCase, RegistrationTestMixin):
             2, f"Hello @{self.anotheruser.username} and @invalid"
         )
 
+    def test_notify_new_comment_render_error(self) -> None:
+        render_template = Notification.render_template
+
+        def failing_render_template(
+            notification: Notification,
+            suffix: str,
+            context: dict,
+            digest: bool = False,
+        ) -> str:
+            if suffix == ".html" and context["subscription_user"] == self.user:
+                msg = "Render failure"
+                raise ValueError(msg)
+            return render_template(notification, suffix, context, digest)
+
+        with (
+            patch.object(Notification, "render_template", failing_render_template),
+            patch("weblate.accounts.notifications.report_error") as report_error,
+        ):
+            self.add_comment(comment=f"Hello @{self.anotheruser.username}")
+
+        report_error.assert_called_once()
+        self.validate_notifications(1, "[Weblate] New comment in Test/Test")
+        self.assertEqual(mail.outbox[0].to, [self.anotheruser.email])
+
     def test_notify_new_comment_author(self) -> None:
         self.edit_unit("Hello, world!\n", "Ahoj svete!\n")
         # No notification for own edit
