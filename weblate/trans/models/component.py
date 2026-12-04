@@ -231,7 +231,7 @@ from weblate.vcs.git import (
 )
 from weblate.vcs.models import VCS_REGISTRY
 from weblate.vcs.params import VCS_PARAMS, CreateMergeRequest
-from weblate.vcs.ssh import add_host_key
+from weblate.vcs.ssh import add_host_key, has_host_key
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Generator, Iterable
@@ -3153,6 +3153,11 @@ class Component(  # ruff: ignore[too-many-public-methods]
                 )
                 return
             if target is None or target.scheme != "ssh":
+                return
+            if has_host_key(target.hostname, target.port):
+                self.log_info(
+                    "not adding SSH host key for already known host",
+                )
                 return
             self.log_info(
                 "adding SSH host key for %s:%s",

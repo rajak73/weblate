@@ -9,6 +9,8 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Preserved existing SSH host key trust when automatically scanning repository and backup hosts.
+
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility

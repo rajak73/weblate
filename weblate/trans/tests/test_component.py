@@ -4857,6 +4857,48 @@ class LinkedResetDiskStateTest(ComponentTestCase):
 
 
 class ComponentHostKeyHandlingTest(SimpleTestCase):
+    def test_existing_push_host_is_not_rescanned_for_new_repository_host(self) -> None:
+        repository = Mock()
+        repository.validate_remote_url.side_effect = [
+            SimpleNamespace(
+                scheme="ssh",
+                hostname="new.example",
+                port=22,
+                addresses=("192.0.2.1",),
+                requires_pinning=True,
+            ),
+            SimpleNamespace(
+                scheme="ssh",
+                hostname="pinned.example",
+                port=22,
+                addresses=("192.0.2.2",),
+                requires_pinning=True,
+            ),
+        ]
+        component = SimpleNamespace(
+            repository=repository,
+            repo="git@new.example:repo.git",
+            push="git@pinned.example:repo.git",
+            log_info=Mock(),
+        )
+        with (
+            patch(
+                "weblate.trans.models.component.has_host_key",
+                side_effect=[False, True],
+            ) as has_host_key,
+            patch("weblate.trans.models.component.add_host_key") as add_host_key,
+        ):
+            Component.add_ssh_host_key(component)  # type: ignore[arg-type]
+
+        self.assertEqual(has_host_key.call_count, 2)
+        add_host_key.assert_called_once_with(
+            None,
+            "new.example",
+            22,
+            restrict_private=True,
+            validated_addresses=("192.0.2.1",),
+        )
+
     def test_add_host_key_skips_invalid_remote(self) -> None:
         repository = Mock(
             validate_remote_url=Mock(
