@@ -9,6 +9,8 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Limited repeated updates of the same string during translation-file uploads.
+
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility
