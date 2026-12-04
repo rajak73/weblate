@@ -9,6 +9,7 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Preserved concurrent account deactivation and password changes during self-service profile updates.
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility

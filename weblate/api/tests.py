@@ -96,6 +96,7 @@ from weblate.api.serializers import (
     MonolingualUnitSerializer,
     ProjectSerializer,
     RepoOperations,
+    SelfUserSerializer,
 )
 from weblate.api.tasks import create_translation, remove_translation
 from weblate.api.views import (
@@ -654,6 +655,22 @@ class APIBaseTest(APITestCase, ReusableComponentTestCase):
 
 
 class UserAPITest(APIBaseTest):
+    def test_self_update_preserves_concurrent_account_lock(self) -> None:
+        serializer = SelfUserSerializer(
+            self.user, data={"full_name": "Updated self"}, partial=True
+        )
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        User.objects.filter(pk=self.user.pk).update(is_active=False, password="locked")
+
+        updated = serializer.save()
+
+        self.assertFalse(updated.is_active)
+        self.assertEqual(updated.password, "locked")
+        self.assertEqual(updated.full_name, "Updated self")
+        self.user.refresh_from_db()
+        self.assertFalse(self.user.is_active)
+        self.assertEqual(self.user.password, "locked")
+
     def test_user_detail_options_permissions(self) -> None:
         target = User.objects.create_user("another-user", "another@example.org")
         url = reverse("api:user-detail", kwargs={"username": target.username})
