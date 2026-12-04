@@ -723,6 +723,8 @@ class AddonLogs(BaseAddonView):
         result["addon_activity_log"] = get_paginator(
             self.request,
             self.object.get_addon_activity_logs(),
+            page_limit=25,
+            max_page_limit=25,
         )
         return result
 

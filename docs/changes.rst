@@ -9,6 +9,8 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Bounded :ref:`add-on activity log <addon-activity-logging>` page size and webhook response display work.
+
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility
