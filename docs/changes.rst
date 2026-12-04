@@ -9,6 +9,8 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Bounded path validation work when downloading deeply nested translation directories, and omitted symlink files from directory archives.
+
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility

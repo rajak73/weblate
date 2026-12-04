@@ -130,7 +130,7 @@ class ZipDownloadTest(TestCase):
         with ZipFile(BytesIO(b"".join(response))) as archive:
             self.assertEqual(archive.namelist(), [])
 
-    def test_zip_download_rejects_symlink_to_other_allowed_root(self) -> None:
+    def test_zip_download_omits_directory_symlinks(self) -> None:
         sentinel = b"other component"
 
         with TemporaryDirectory() as root_name:
@@ -154,15 +154,13 @@ class ZipDownloadTest(TestCase):
 
         with ZipFile(BytesIO(b"".join(response)), "r") as archive:
             self.assertIn("component/regular.txt", archive.namelist())
-            self.assertEqual(
-                archive.read("component/safe_link.txt"), b"shared translation"
-            )
+            self.assertNotIn("component/safe_link.txt", archive.namelist())
             self.assertNotIn("component/cross_link.txt", archive.namelist())
             archived_files = [archive.read(name) for name in archive.namelist()]
 
         self.assertFalse(any(sentinel in content for content in archived_files))
 
-    def test_zip_download_validates_symlinked_file(self) -> None:
+    def test_zip_download_omits_symlinked_files(self) -> None:
         sentinel = b"outside repository"
 
         with TemporaryDirectory() as root_name, TemporaryDirectory() as outside_name:
@@ -211,15 +209,15 @@ class ZipDownloadTest(TestCase):
             self.assertIn("regular.txt", archive.namelist())
             self.assertIn("build/translation.txt", archive.namelist())
             self.assertIn("node_modules/translation.txt", archive.namelist())
-            self.assertEqual(archive.read("safe_link.txt"), b"shared translation")
+            self.assertNotIn("safe_link.txt", archive.namelist())
             for filename in managed_metadata_files:
                 with self.subTest(filename=filename):
                     self.assertNotIn(filename, archive.namelist())
             for filename in foreign_metadata_files:
                 with self.subTest(filename=filename):
                     self.assertIn(filename, archive.namelist())
-            self.assertIn("svn_metadata_link.db", archive.namelist())
-            self.assertIn("cvs_metadata_link", archive.namelist())
+            self.assertNotIn("svn_metadata_link.db", archive.namelist())
+            self.assertNotIn("cvs_metadata_link", archive.namelist())
             self.assertNotIn("leak_host.bin", archive.namelist())
             self.assertFalse(any(name.startswith("../") for name in archive.namelist()))
             archived_files = [archive.read(name) for name in archive.namelist()]

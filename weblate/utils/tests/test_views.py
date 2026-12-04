@@ -14,7 +14,8 @@ from zipfile import ZipFile
 
 from django.test import RequestFactory
 
-from weblate.utils.views import get_page_limit, zip_download
+from weblate.utils.files import resolve_path
+from weblate.utils.views import get_page_limit, iter_files, zip_download
 
 if TYPE_CHECKING:
     from django.core.handlers.wsgi import WSGIRequest
@@ -40,6 +41,27 @@ class ZipDownloadTest(TestCase):
         super().setUp()
         # These direct helper calls have no request or database lifecycle to finish.
         self.enterContext(patch("django.http.response.signals.request_finished.send"))
+
+    def test_nested_directory_resolves_only_the_top(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            regular = Path(root, "regular.txt")
+            regular.write_text("regular", encoding="utf-8")
+            nested = Path(root)
+            for _ in range(80):
+                nested /= "a"
+                nested.mkdir()
+                (nested / "link.txt").symlink_to(regular)
+            file = nested / "translation.txt"
+            file.write_text("translation")
+
+            with patch(
+                "weblate.utils.views.resolve_path", wraps=resolve_path
+            ) as resolve:
+                self.assertEqual(
+                    set(iter_files([root], root)), {str(regular), str(file)}
+                )
+
+        resolve.assert_called_once()
 
     def test_completed_archive_headers_and_contents(self) -> None:
         content = b"translation content" * 1000
