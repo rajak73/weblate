@@ -9,6 +9,8 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Limited outbound HTTP and webhook response text decoding to common web charsets.
+
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility
