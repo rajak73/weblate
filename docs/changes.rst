@@ -9,6 +9,8 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Rejected sparse and deeply nested new keys in :ref:`JSON nested structure files <download>` before writing them.
+
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility
