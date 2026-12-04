@@ -9,6 +9,8 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Skipped strings changed after a :ref:`bulk edit <bulk-edit>` preview before applying text or state changes.
+
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility

@@ -26,6 +26,7 @@ from weblate.trans.validators import (
     is_translation_text_change_too_long,
 )
 from weblate.utils.bulk_regex import regex_session, replace_regex, validate_regex
+from weblate.utils.hash import calculate_json_fingerprint
 from weblate.utils.state import (
     STATE_APPROVED,
     STATE_EMPTY,
@@ -102,6 +103,31 @@ def exclude_stale_evaluations(
         == snapshot.source_unit.fingerprint
     }
     return units.filter(pk__in=valid_ids)
+
+
+def preview_fingerprint(unit: Unit) -> str:
+    """Identify the content and state a bulk edit preview was calculated from."""
+    return calculate_json_fingerprint(
+        {"source": unit.source, "target": unit.target, "state": unit.state}
+    )
+
+
+def exclude_changed_since_preview(
+    units: Iterable[Unit],
+    fingerprints: dict[int, str],
+    changed_unit_ids: set[int] | None,
+) -> Iterator[Unit]:
+    """
+    Retain locked strings still having the content shown in the confirmed preview.
+
+    The confirmation covers the previewed text only, so a string edited after
+    the preview is left unchanged instead of being replaced or approved unseen.
+    """
+    for unit in units:
+        if fingerprints.get(unit.pk) == preview_fingerprint(unit):
+            yield unit
+        elif changed_unit_ids is not None:
+            changed_unit_ids.add(unit.pk)
 
 
 @dataclass
@@ -182,6 +208,17 @@ def get_bulk_too_long_message(count: int, *, preview: bool = False) -> str:
         ngettext(
             "%d string was left unchanged because the edited text would be too long.",
             "%d strings were left unchanged because the edited text would be too long.",
+            count,
+        )
+        % count
+    )
+
+
+def get_bulk_changed_message(count: int) -> str:
+    return (
+        ngettext(
+            "%d string was left unchanged because it changed after the preview.",
+            "%d strings were left unchanged because they changed after the preview.",
             count,
         )
         % count
@@ -464,6 +501,8 @@ def bulk_perform(
     preview: list[BulkUnitEdit] | None = None,
     progress: Callable[[int, int, int], None] | None = None,
     too_long_unit_ids: set[int] | None = None,
+    preview_fingerprints: dict[int, str] | None = None,
+    changed_unit_ids: set[int] | None = None,
 ) -> int:
     if user is None:
         msg = "Bulk edits require an explicit actor."
@@ -575,8 +614,19 @@ def bulk_perform(
                         or remove_translation_flags
                     ):
                         units = units.select_for_update()
+                    current: Iterable[Unit] = units.iterator(
+                        chunk_size=BULK_EDIT_PREVIEW_LIMIT
+                    )
+                    if (
+                        preview is None
+                        and preview_fingerprints is not None
+                        and (target_state != -1 or search)
+                    ):
+                        current = exclude_changed_since_preview(
+                            current, preview_fingerprints, changed_unit_ids
+                        )
                     planned = plan_bulk_units(
-                        units.iterator(chunk_size=BULK_EDIT_PREVIEW_LIMIT),
+                        current,
                         component_planner,
                         text_edit,
                         user,
