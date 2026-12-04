@@ -9,6 +9,7 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Refused to add a language when its path is already occupied by a template or another file.
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility
