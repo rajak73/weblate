@@ -259,6 +259,7 @@ def get_font_name(filelike: FieldFile | File) -> tuple[str, str]:
     if content[:4] not in {b"\x00\x01\x00\x00", b"OTTO"}:
         msg = "Unsupported font file signature"
         raise OSError(msg)
+    check_font_hinting(BytesIO(content))
     # Parse fonts from in-memory bytes so Pillow does not keep the original
     # file descriptor alive after validation.
     family, style = ImageFont.truetype(BytesIO(content)).getname()
@@ -266,3 +267,19 @@ def get_font_name(filelike: FieldFile | File) -> tuple[str, str]:
         msg = "Font does not provide family and style names"
         raise OSError(msg)
     return family, style
+
+
+def check_font_hinting(font: BytesIO | str) -> None:
+    """Reject fonts for which FreeType ignores the no-hinting load flag."""
+    # Keep Matplotlib out of processes that only inspect font metadata.
+    # ruff: ignore[import-outside-top-level]
+    from matplotlib.ft2font import FaceFlags, FT2Font
+
+    try:
+        flags = FT2Font(font).face_flags
+    except RuntimeError as error:
+        msg = "Invalid font file"
+        raise OSError(msg) from error
+    if flags & FaceFlags.TRICKY:
+        msg = "Font requires hinting bytecode"
+        raise OSError(msg)

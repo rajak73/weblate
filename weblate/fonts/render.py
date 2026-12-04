@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from unicode_segmentation_rs import graphemes, line_break_units
 
 from weblate.fonts.limits import RenderLimitError
+from weblate.fonts.utils import check_font_hinting
 from weblate.utils.data import data_path
 from weblate.utils.icons import find_static_file
 
@@ -56,7 +57,7 @@ try:
 except ImportError:
     _text_helpers = None
 
-from matplotlib import font_manager, patheffects
+from matplotlib import font_manager, patheffects, rcParams
 from matplotlib import (
     image as matplotlib_image,
 )
@@ -86,6 +87,10 @@ from matplotlib.transforms import (
     Bbox,
     IdentityTransform,
 )
+
+# Agg uses this global setting to load glyphs. Uploaded fonts must not run
+# TrueType hinting programs in a web worker.
+rcParams["text.hinting"] = "no_hinting"
 
 RENDER_DPI = 72
 
@@ -226,10 +231,11 @@ def _load_uploaded_font_files(
     with rendering_lock():
         for filename, _mtime, _size in signature:
             try:
+                check_font_hinting(filename)
                 entries = tuple(_add_font(Path(filename)))
             except (OSError, RuntimeError):
                 if filename == font:
-                    raise
+                    raise RenderLimitError from None
                 continue
             result.append((filename, entries))
     return tuple(result)

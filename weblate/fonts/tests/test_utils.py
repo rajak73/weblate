@@ -19,6 +19,8 @@ from django.core.exceptions import ValidationError
 from django.core.files.base import File
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase
+from matplotlib.backends.backend_agg import get_hinting_flag
+from matplotlib.ft2font import FaceFlags, LoadFlags
 from PIL import Image
 from redis.exceptions import ResponseError
 
@@ -604,8 +606,32 @@ class RenderTest(SimpleTestCase):
             invalid_path = Path(temp_directory) / "invalid.ttf"
             invalid_path.write_text("not a font", encoding="utf-8")
 
-            with self.assertRaises(RuntimeError):
+            with self.assertRaises(RenderLimitError):
                 get_font_properties(str(invalid_path), size=30, weight=400)
+
+    def test_render_uploaded_font_rejects_tricky_face(self) -> None:
+        _load_uploaded_font_files.cache_clear()
+        _register_uploaded_font_files.cache_clear()
+        with (
+            patch(
+                "weblate.fonts.render.check_font_hinting",
+                side_effect=OSError("tricky font"),
+            ),
+            self.assertRaises(RenderLimitError),
+        ):
+            get_font_properties(str(FONT), size=30, weight=400)
+
+    def test_render_ignores_font_hinting(self) -> None:
+        text = "AAAAAAAA"
+        font_properties = get_font_properties("Source Sans 3", size=10)
+        font = _get_layout_font(font_properties)
+        font.set_text(text, 0, flags=LoadFlags.DEFAULT)
+        hinted_width = font.get_width_height()[0] / 64
+        font.set_text(text, 0, flags=LoadFlags.NO_HINTING)
+        unhinted_width = font.get_width_height()[0] / 64
+        self.assertNotEqual(hinted_width, unhinted_width)
+        self.assertEqual(measure_line(text, font_properties)[0], unhinted_width)
+        self.assertEqual(get_hinting_flag(), LoadFlags.NO_HINTING)
 
     def test_render_letter_spacing_uses_public_fallback(self) -> None:
         font_properties = get_font_properties("sans", size=20)
@@ -768,6 +794,7 @@ class FontContentTest(SimpleTestCase):
         for signature in (b"\x00\x01\x00\x00", b"OTTO"):
             with (
                 self.subTest(signature=signature),
+                patch("weblate.fonts.utils.check_font_hinting") as hinting,
                 patch("weblate.fonts.utils.ImageFont.truetype") as parser,
             ):
                 content = signature + b"font data"
@@ -776,8 +803,19 @@ class FontContentTest(SimpleTestCase):
 
                 self.assertEqual(get_font_name(uploaded), ("Family", "Regular"))
                 parser.assert_called_once()
+                hinting.assert_called_once()
                 self.assertEqual(parser.call_args.args[0].getvalue(), content)
                 self.assertEqual(uploaded.tell(), 0)
+
+    def test_tricky_font_rejected_at_upload(self) -> None:
+        with FONT.open("rb") as handle:
+            uploaded = SimpleUploadedFile("font.ttf", handle.read())
+        with patch("matplotlib.ft2font.FT2Font") as font:
+            font.return_value.face_flags = FaceFlags.TRICKY
+            with self.assertRaises(OSError):
+                get_font_name(uploaded)
+            with self.assertRaisesMessage(ValidationError, "Unsupported file format."):
+                validate_font(uploaded)
 
     def test_malformed_supported_content_is_rejected(self) -> None:
         for signature in (b"\x00\x01\x00\x00", b"OTTO"):
