@@ -9,6 +9,8 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Rejected SSH repository URLs when Git would connect to a different host than the validated one.
+
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility
