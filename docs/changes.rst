@@ -9,6 +9,8 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Bounded HTML parsing and selector evaluation in the JavaScript localization CDN add-on.
+
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility

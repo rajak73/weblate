@@ -210,10 +210,12 @@ from .removal import RemoveComments, RemoveSuggestions
 from .resx import ResxUpdateAddon
 from .scripts import BaseScriptAddon
 from .tasks import (
+    CDNProcessingLimitError,
     addon_change,
     cdn_parse_html,
     cleanup_addon_activity_log,
     daily_addons,
+    extract_cdn_strings,
     language_consistency,
     parse_cdn_html,
     publish_cdn_files,
@@ -11457,6 +11459,49 @@ class CDNJSAddonTest(ViewTestCase):
     def create_component(self):
         return self.create_json_mono()
 
+    def test_selector_is_bounded_in_worker(self) -> None:
+        self.assertEqual(
+            extract_cdn_strings("<p class='l10n'>Hello</p>", ".l10n", 5),
+            ["Hello"],
+        )
+        document = "<html><body>" + "<p>x</p>" * 2000 + "</body></html>"
+        with self.assertRaises(subprocess.TimeoutExpired):
+            extract_cdn_strings(document, "p ~ p", 0.1)
+
+    def test_macos_worker_rejects_large_input_before_parsing(self) -> None:
+        with (
+            patch("weblate.addons.tasks.sys.platform", "darwin"),
+            patch("weblate.addons.tasks.subprocess.run") as run,
+            self.assertRaises(CDNProcessingLimitError),
+        ):
+            extract_cdn_strings("x" * (256 * 1024), ".l10n", 5)
+        run.assert_not_called()
+
+    @tempdir_setting("LOCALIZE_CDN_PATH")
+    @override_settings(LOCALIZE_CDN_URL="http://localhost/")
+    def test_selector_timeout_records_alert(self) -> None:
+        addon = self.create_addon(
+            component=self.component,
+            configuration={
+                "threshold": 0,
+                "files": "page.html",
+                "cookie_name": "django_languages",
+                "css_selector": ".l10n",
+            },
+            run=False,
+        )
+        with (
+            patch("weblate.addons.tasks.read_cdn_file", return_value="<p>Hello</p>"),
+            patch(
+                "weblate.addons.tasks.extract_cdn_strings",
+                side_effect=subprocess.TimeoutExpired(["cdn_worker"], 20),
+            ),
+        ):
+            errors = parse_cdn_html(addon.instance, self.component)
+
+        self.assertEqual(len(errors), 1)
+        self.assertIn("resource limit", errors[0]["error"])
+
     def test_sanitize_legacy_remote_alerts(self) -> None:
         migration = importlib.import_module(
             "weblate.trans.migrations.0127_sanitize_cdn_addon_alert_urls"
@@ -11608,11 +11653,10 @@ class CDNJSAddonTest(ViewTestCase):
                 throw=False,
             )
 
-        self.assertTrue(task_result.failed())
-        self.assertIn("Document is empty", str(task_result.result))
+        self.assertTrue(task_result.successful())
         activity.refresh_from_db()
         self.assertEqual(activity.status, AddonActivityLog.Status.ERROR)
-        self.assertIn("Document is empty", activity.details["result"])
+        self.assertIn("HTML processing failed", str(activity.details["result"]))
 
     @override_settings(
         ALLOWED_ASSET_DOMAINS=["*"],
