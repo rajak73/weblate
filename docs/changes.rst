@@ -9,6 +9,7 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Rejected unsupported :ref:`OIDC provider <oidc-provider>` grants before checking user passwords.
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility
