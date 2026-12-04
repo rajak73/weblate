@@ -9,6 +9,8 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Applied a shared 60-second deadline to repository validation commands and SSH host-key scans.
+
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility
