@@ -9,6 +9,8 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Bounded VCS and extraction command output and terminated their child processes on timeouts.
+
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility

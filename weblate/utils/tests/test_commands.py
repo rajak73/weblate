@@ -2,12 +2,17 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+from __future__ import annotations
+
 import csv
 import json
 import os
+import subprocess  # ruff: ignore[suspicious-subprocess-import]
+import sys
 import tempfile
 from io import StringIO
 from pathlib import Path
+from time import sleep
 from unittest.mock import patch
 
 from django.core.management import call_command
@@ -16,7 +21,12 @@ from django.test import SimpleTestCase, TestCase
 from django.test.utils import override_settings
 
 from weblate.trans.tests.utils import TempDirMixin
-from weblate.utils.commands import find_runtime_command, get_clean_env
+from weblate.utils.commands import (
+    CommandOutputLimitError,
+    find_runtime_command,
+    get_clean_env,
+    run_bounded_process_group,
+)
 from weblate.utils.management.base import DocGeneratorCommand
 from weblate.utils.version import GIT_VERSION
 from weblate.utils.version_display import VERSION_DISPLAY_HIDE
@@ -428,3 +438,47 @@ class RuntimeCommandTests(SimpleTestCase):
             env = get_clean_env()
 
         self.assertEqual(env["PATH"], "/venv/bin:/usr/bin")
+
+    def test_bounded_process_group_preserves_output_and_input(self) -> None:
+        result = run_bounded_process_group(
+            [
+                sys.executable,
+                "-c",
+                "import sys; print(sys.stdin.read()); print('error', file=sys.stderr)",
+            ],
+            stdin="input",
+            timeout=5,
+            output_limit=1024,
+            merge_err=False,
+        )
+        self.assertEqual(result.stdout, "input\n")
+        self.assertEqual(result.stderr, "error\n")
+
+    def test_bounded_process_group_stops_at_output_limit(self) -> None:
+        with self.assertRaises(CommandOutputLimitError):
+            run_bounded_process_group(
+                [sys.executable, "-c", "print('x' * 4096)"],
+                timeout=5,
+                output_limit=128,
+            )
+
+    def test_bounded_process_group_kills_child_on_timeout(self) -> None:
+        with tempfile.TemporaryDirectory() as tempdir:
+            marker = Path(tempdir) / "survived"
+            child = (
+                "import pathlib,sys,time; time.sleep(.5); "
+                "pathlib.Path(sys.argv[1]).write_text('survived')"
+            )
+            parent = (
+                "import subprocess,sys,time; "
+                f"subprocess.Popen([sys.executable, '-c', {child!r}, sys.argv[1]]); "
+                "print('started', flush=True); time.sleep(5)"
+            )
+            with self.assertRaises(subprocess.TimeoutExpired):
+                run_bounded_process_group(
+                    [sys.executable, "-c", parent, str(marker)],
+                    timeout=0.2,
+                    output_limit=1024,
+                )
+            sleep(0.6)
+            self.assertFalse(marker.exists())
