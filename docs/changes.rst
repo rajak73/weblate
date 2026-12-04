@@ -9,6 +9,7 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Removed unintended anonymous membership in custom teams named Guests or Viewers during upgrade and setup.
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility
