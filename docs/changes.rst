@@ -9,6 +9,8 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Applied the search database time limit to :guilabel:`has:glossary` queries.
+
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility
