@@ -9,6 +9,8 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Required the requesting account's session to confirm an :ref:`added e-mail address <profile-account>`.
+
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility
