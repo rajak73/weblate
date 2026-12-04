@@ -9,6 +9,8 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Limited list gaps and nesting depth in :ref:`JSON nested structure downloads <download>` to prevent excessive memory use.
+
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility
