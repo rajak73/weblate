@@ -674,7 +674,7 @@ class BotProtectionMiddleware(MiddlewareMixin):
         if settings.SESSION_COOKIE_NAME in request.COOKIES:
             user = auth.get_user(request)
             request.__dict__["pow_authenticated_user"] = user
-            if user.is_authenticated:
+            if user.is_authenticated and user.is_active:
                 return None
         decision = self.classify(request)
         if decision == "allow":

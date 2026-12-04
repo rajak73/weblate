@@ -9,6 +9,8 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Ended sessions for inactive accounts, including those signed in through :doc:`LDAP <admin/auth>`.
+
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility
