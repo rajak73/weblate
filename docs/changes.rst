@@ -9,6 +9,7 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Required reviewer rights to edit or delete approved :ref:`source strings <source-reviews>` and glossary translations.
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility
