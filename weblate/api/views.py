@@ -1288,7 +1288,9 @@ def locked_for_storage_move(
 ) -> Generator[None]:
     """Keep repository paths stable while moving project or category storage."""
     instance = cast("Project | Category", serializer.instance)
-    if not any(field in serializer.validated_data for field in fields):
+    if not isinstance(instance, Category) and not any(
+        field in serializer.validated_data for field in fields
+    ):
         yield
         return
     with locked_for_rename(instance):
@@ -3295,7 +3297,16 @@ class ProjectViewSet(
             for field in self.sensitive_fields
         ):
             self.check_sensitive_verification(self.request)
-        with locked_for_storage_move(serializer, ("slug",)), transaction.atomic():
+        rename_context = (
+            nullcontext()
+            if getattr(self, "_project_update_repo_locked", False)
+            else locked_for_storage_move(serializer, ("slug",))
+        )
+        with rename_context, transaction.atomic():
+            user = cast("User", self.request.user)
+            user.clear_permissions_cache()
+            if not user.has_perm("project.edit", serializer.instance):
+                self.permission_denied(self.request, "Can not edit project")
             workspace = serializer.validated_data.get("workspace")
             if (
                 "weblate.billing" in settings.INSTALLED_APPS
@@ -3326,6 +3337,23 @@ class ProjectViewSet(
         """Edit a project by a PUT request."""
         instance = self.get_object()
         if not request.user.has_perm("project.edit", instance):
+            self.permission_denied(request, "Can not edit project")
+        if "slug" in request.data:
+            # Match web rename's repository-before-row lock ordering.
+            with locked_for_rename(instance):
+                self._project_update_repo_locked = True
+                return self._update_locked(request, *args, **kwargs)
+        with transaction.atomic():
+            # Settings-only updates need no repository lock.
+            Project.objects.select_for_update(no_key=True).filter(
+                pk=instance.pk
+            ).exists()
+            return self._update_locked(request, *args, **kwargs)
+
+    def _update_locked(self, request: Request, *args, **kwargs):
+        cast("User", request.user).clear_permissions_cache()
+        current = self.get_object()
+        if not request.user.has_perm("project.edit", current):
             self.permission_denied(request, "Can not edit project")
         return super().update(request, *args, **kwargs)
 
@@ -6201,14 +6229,18 @@ class CategoryViewSet(viewsets.ModelViewSet, ReportsMixin, AnnouncementsMixin):
         serializer.save()
 
     def perform_update(self, serializer) -> None:
-        if not self.request.user.has_perm(
-            "project.edit",
-            serializer.validated_data.get("project", serializer.instance.project),
-        ):
-            self.permission_denied(
-                self.request, "Can not manage categories in this project"
-            )
         with locked_for_storage_move(serializer, ("slug", "project", "category")):
+            user = cast("User", self.request.user)
+            user.clear_permissions_cache()
+            if not user.has_perm(
+                "project.edit", serializer.instance.project
+            ) or not user.has_perm(
+                "project.edit",
+                serializer.validated_data.get("project", serializer.instance.project),
+            ):
+                self.permission_denied(
+                    self.request, "Can not manage categories in this project"
+                )
             serializer.save()
 
     @extend_schema(

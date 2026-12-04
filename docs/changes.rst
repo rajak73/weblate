@@ -9,6 +9,8 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Rechecked project settings permissions and workspace moves after concurrent changes.
+
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility
