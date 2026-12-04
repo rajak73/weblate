@@ -9,6 +9,8 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Avoided duplicate checks when a string has many recorded changes.
+
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility
