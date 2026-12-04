@@ -42,6 +42,7 @@ from weblate.trans.models.audit import should_track_field
 from weblate.trans.validators import validate_check_flags, validate_enforced_checks
 from weblate.utils.change_origin import capture_change_origin, get_acting_user
 from weblate.utils.licenses import get_license_choices
+from weblate.utils.lock import AdvisoryLock, LockScope
 from weblate.utils.render import (
     validate_render_addon,
     validate_render_commit,
@@ -354,11 +355,17 @@ class Category(
         super().__init__(*args, **kwargs)
         self.stats = CategoryStats(self)
 
+    @transaction.atomic
     def save(self, *args, **kwargs) -> None:
         old = None
         project_changed = False
         old_effective_check_flags = ""
         update_fields = kwargs.get("update_fields")
+        if self.category_id is not None:
+            # Recheck the tree under a project lock; validation may have used
+            # parents that another request moved in the meantime.
+            self.lock_category_tree()
+            self.validate_nesting(Category.objects.get(pk=self.category_id))
         if self.id:
             old = Category.objects.get(pk=self.id)
             project_changed = old.project_id != self.project_id and should_track_field(
@@ -451,11 +458,14 @@ class Category(
         parent = self.category or self.project
         return (*parent.get_url_path(), self.slug)
 
-    def _get_children_depth(self):
+    def _get_children_depth(self, limit: int = CATEGORY_DEPTH):
+        # Stop once the limit is exceeded to terminate on a category cycle
+        if limit <= 0:
+            return 1
         return 1 + max(
             (
                 # ruff: ignore[private-member-access]
-                child._get_children_depth()
+                child._get_children_depth(limit - 1)
                 for child in self.category_set.all()
             ),
             default=0,
@@ -464,41 +474,59 @@ class Category(
     def _get_parents_depth(self):
         depth = 0
         current = self
-        while current.category:
+        # Stop once the limit is exceeded to terminate on a category cycle
+        while current.category and depth <= CATEGORY_DEPTH:
             depth += 1
             current = current.category
         return depth
-
-    def _get_category_depth(self):
-        return (
-            self._get_children_depth() if self.pk else 1
-        ) + self._get_parents_depth()
 
     @property
     def can_add_category(self) -> bool:
         return self._get_parents_depth() + 1 < CATEGORY_DEPTH
 
-    def clean(self) -> None:
-        # Validate enforced checks names
-        validate_enforced_checks(self.enforced_checks)
+    def lock_category_tree(self) -> None:
+        """Serialize changes of the category tree in the project."""
+        self.category_tree_lock(self.project_id).acquire_transaction()
 
+    @staticmethod
+    def category_tree_lock(project_id: int) -> AdvisoryLock:
+        return AdvisoryLock(
+            (LockScope.CATEGORY_TREE, project_id), scope="category-tree"
+        )
+
+    def validate_nesting(self, parent: Category | None) -> None:
+        """
+        Validate placement below the parent in the category tree.
+
+        This is reliable only while holding the lock from lock_category_tree(),
+        otherwise concurrent moves can still build a too deep tree or a cycle.
+        """
         # Validate maximal nesting depth
-        depth = self._get_category_depth()
+        depth = self._get_children_depth() if self.pk else 1
+        if parent is not None:
+            # ruff: ignore[private-member-access]
+            depth += 1 + parent._get_parents_depth()
 
         if depth > CATEGORY_DEPTH:
             raise ValidationError(
                 {"category": gettext("Too deep nesting of categories!")}
             )
 
-        if self.category and self.category.project != self.project:
+        if parent is not None and parent.project_id != self.project_id:
             raise ValidationError(
                 {"category": gettext("Parent category has to be in the same project!")}
             )
 
-        if self.category and self == self.category:
+        if parent is not None and self == parent:
             raise ValidationError(
                 {"category": gettext("Parent category has to be different!")}
             )
+
+    def clean(self) -> None:
+        # Validate enforced checks names
+        validate_enforced_checks(self.enforced_checks)
+
+        self.validate_nesting(self.category)
 
         # Validate category/component name uniqueness at given level
         self.clean_unique_together()

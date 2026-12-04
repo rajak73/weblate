@@ -9,6 +9,8 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Prevented concurrent :ref:`category <category>` moves from creating a parent cycle.
+
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility
