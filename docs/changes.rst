@@ -9,6 +9,8 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Resolved language codes in :doc:`translation-memory imports <admin/memory>` without a database query for every entry.
+
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility

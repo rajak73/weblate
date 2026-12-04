@@ -797,7 +797,7 @@ class MemoryManager(models.Manager["Memory"]):
                 gettext("Could not parse JSON file: %s") % detail
             ) from error
         entries: list[Memory] = []
-        lang_cache: dict[str, Language] = {}
+        lang_cache = Language.objects.build_fuzzy_get_cache()
         for entry in data:
             try:
                 entries.append(
@@ -846,7 +846,7 @@ class MemoryManager(models.Manager["Memory"]):
         )
         if header is None:
             raise MemoryImportError(gettext("Header missing in the TMX file!"))
-        lang_cache: dict[str, Language] = {}
+        lang_cache = Language.objects.build_fuzzy_get_cache()
         srclang = header.get("srclang")
         if not srclang:
             raise MemoryImportError(
@@ -927,7 +927,7 @@ class MemoryManager(models.Manager["Memory"]):
         from weblate.formats.auto import try_load
 
         check_memory_file_size(fileobj)
-        lang_cache: dict[str, Language] = {}
+        lang_cache = Language.objects.build_fuzzy_get_cache()
         try:
             storage = try_load(origin, fileobj.read(), None, None)
             check_memory_unit_count(len(storage.content_units))
