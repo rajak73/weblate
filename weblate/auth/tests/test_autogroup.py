@@ -70,6 +70,40 @@ class AutoGroupTest(TestCase):
 
         self.assertEqual(user.groups.count(), 2)
 
+    def test_scoped_rules_share_match_time_budgets(self) -> None:
+        user = self.create_user()
+        project_team = self.create_scoped_team()
+        workspace_team = self.create_scoped_team(workspace=True)
+        for team in (project_team, workspace_team):
+            AutoGroup.objects.bulk_create(
+                [AutoGroup(group=team, match="^.*$") for _ in range(2)]
+            )
+        AutoGroup.objects.create(group=Group.objects.get(name="Guests"), match="^site$")
+
+        clock = [0.0]
+
+        def match(pattern: str, email: str, *, timeout: float) -> None:
+            if pattern == "^site$":
+                return
+            clock[0] += timeout
+            raise TimeoutError
+
+        with (
+            patch("weblate.auth.models.AUTO_GROUP_TIMEOUT", 0.5),
+            patch("weblate.auth.models.monotonic", side_effect=lambda: clock[0]),
+            patch("weblate.auth.models.regex_match", side_effect=match) as matcher,
+        ):
+            auto_assign_group(user)
+
+        calls = matcher.call_args_list
+        scoped_timeouts = [
+            call.kwargs["timeout"] for call in calls if call.args[0] == "^.*$"
+        ]
+        self.assertEqual(len(scoped_timeouts), 2)
+        self.assertAlmostEqual(scoped_timeouts[0], 0.3)
+        self.assertAlmostEqual(scoped_timeouts[1], 0.2)
+        self.assertEqual([call.args[0] for call in calls].count("^site$"), 1)
+
     def create_scoped_team(self, *, workspace: bool = False) -> Group:
         if workspace:
             team = Group.objects.create(

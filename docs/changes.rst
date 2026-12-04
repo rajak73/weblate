@@ -9,6 +9,8 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Bounded automatic team assignment rule matching during account creation.
+
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility
