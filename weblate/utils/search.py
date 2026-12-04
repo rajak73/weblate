@@ -957,8 +957,7 @@ class UnitTermExpr(BaseTermExpr):
             return Q(state__gte=STATE_TRANSLATED)
         if text in {"variant", "shaping"}:
             return Q(defined_variants__isnull=False) | (
-                ~Q(variant__variant_regex="")
-                & Q(context__regex=F("variant__variant_regex"))
+                ~Q(variant__variant_regex="") & ~Q(context=F("variant__key"))
             )
         if text == "label":
             return Q(source_unit__labels__isnull=False)

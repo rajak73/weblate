@@ -50,6 +50,15 @@ class VariantTest(ViewTestCase):
     def test_edit_component_suffix(self) -> None:
         self.test_edit_component("Max")
 
+    def test_variant_regex_only_runs_in_bounded_engine(self) -> None:
+        self.add_variants()
+        # PostgreSQL does not accept Python named groups. Saving this regex
+        # must not send it to the database for matching.
+        self.component.variant_regex = r"(?P<variant>Min|Short)$"
+        self.component.save()
+        self.assertEqual(Variant.objects.count(), 1)
+        self.assertEqual(Variant.objects.get().unit_set.count(), 6)
+
     def test_add_units_suffix(self) -> None:
         self.test_add_units("Max")
 

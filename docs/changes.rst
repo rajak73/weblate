@@ -9,6 +9,8 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Bounded component variant regex matching outside PostgreSQL.
+
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility

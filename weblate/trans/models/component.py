@@ -6860,21 +6860,21 @@ class Component(  # ruff: ignore[too-many-public-methods]
         # Handle regex based variants
         if self.variant_regex:
             variant_re = compile_regex(self.variant_regex)
-            units = process_units.filter(context__regex=self.variant_regex)
+            units = process_units.values_list("pk", "context")
             variant_updates: dict[str, tuple[Variant, list[int]]] = {}
             timeout_reported = False
-            for unit in units.iterator():
+            for unit_id, context in units.iterator():
                 try:
-                    if not regex_findall(variant_re, unit.context):
+                    if not regex_findall(variant_re, context):
                         continue
-                    key = regex_sub(variant_re, "", unit.context)
+                    key = regex_sub(variant_re, "", context)
                 except TimeoutError:
                     if not timeout_reported:
                         report_error(
                             "Component variant regex timed out",
                             project=self.project,
                         )
-                        self.log_warning("variant regex timed out for %s", unit.context)
+                        self.log_warning("variant regex timed out for %s", context)
                         timeout_reported = True
                     break
                 if key not in variant_updates:
@@ -6884,7 +6884,7 @@ class Component(  # ruff: ignore[too-many-public-methods]
                         key=key, component=self, variant_regex=self.variant_regex
                     )[0]
                     variant_updates[key] = (variant, [])
-                variant_updates[key][1].append(unit.pk)
+                variant_updates[key][1].append(unit_id)
 
             if variant_updates:
                 for variant, unit_ids in variant_updates.values():
