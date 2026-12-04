@@ -277,7 +277,7 @@ def detail(request: AuthenticatedHttpRequest, pk) -> HttpResponse:
                 [stat.obj for stat in workspace.stats.get_language_stats()],
                 lambda scope: language_orderer(scope.language),
             ),
-            "title": workspace.name,
+            "title": str(workspace),
             "query_params": QueryDict(),
             "show_review_columns": show_review_columns,
             "search_form": SearchForm(

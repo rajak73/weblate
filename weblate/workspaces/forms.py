@@ -49,7 +49,7 @@ class WorkspaceDeleteForm(forms.Form):
 
     def clean_confirm(self) -> str:
         confirm = self.cleaned_data["confirm"]
-        if confirm != self.workspace.name:
+        if confirm != str(self.workspace):
             raise ValidationError(
                 gettext("The workspace name does not match the one marked for removal!")
             )
