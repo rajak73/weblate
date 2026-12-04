@@ -295,6 +295,22 @@ class TranslateTextLengthTest(ViewTestCase):
         self.assertEqual(short.target, "zz\n")
         self.assertEqual(long.target, f"{replacement}\n")
 
+    def test_bulk_literal_skips_oversized_stored_alternative(self) -> None:
+        unit = self.get_unit(LINKED_SOURCE)
+        oversized = "B" * (get_translation_text_max_length(unit) + 1)
+        Unit.objects.filter(pk=unit.pk).update(
+            target=join_plural(["z", oversized]), state=STATE_TRANSLATED
+        )
+        too_long: set[int] = set()
+        with patch.object(Component, "is_multivalue", True):
+            updated = self.bulk_replace([unit], oversized, too_long)
+
+        self.assertEqual(updated, 0)
+        self.assertEqual(too_long, {unit.pk})
+        unit.refresh_from_db()
+        with patch.object(Component, "is_multivalue", True):
+            self.assertEqual(unit.get_target_plurals(), ["z", oversized])
+
     def test_bulk_clear_oversized_alternatives(self) -> None:
         unit = self.get_unit(SOURCE)
         stored = join_plural(["stored"] * (MAX_TRANSLATION_ALTERNATIVES + 1))

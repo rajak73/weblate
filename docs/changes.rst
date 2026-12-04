@@ -9,6 +9,8 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Bounded literal replacement in :ref:`bulk translation editing <bulk-edit>` before allocating expanded text.
+
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility

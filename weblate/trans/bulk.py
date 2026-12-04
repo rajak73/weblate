@@ -23,6 +23,7 @@ from weblate.trans.models.pending import PendingUnitChange
 from weblate.trans.models.source import propagate_parent_change, source_operation
 from weblate.trans.validators import (
     TranslationTextTooLongError,
+    get_translation_text_max_length,
     is_translation_text_change_too_long,
 )
 from weblate.utils.bulk_regex import regex_session, replace_regex, validate_regex
@@ -127,10 +128,26 @@ class BulkReplacement:
         results = replace_regex(self.search, self.replacement, values)
         self.prepared.update(zip(values, results, strict=True))
 
-    def replace(self, value: str) -> str:
+    def replace(
+        self,
+        value: str,
+        *,
+        max_length: int | None = None,
+    ) -> str:
         if not self.search:
             return value
         if self.search_type == "text":
+            if self.search == self.replacement:
+                return value
+            if max_length is not None:
+                occurrences = value.count(self.search)
+                result_length = len(value) + occurrences * (
+                    len(self.replacement) - len(self.search)
+                )
+                # Do not expand oversized text to compare it with stored
+                # alternatives; the comparison itself can be unbounded work.
+                if occurrences and result_length > max_length:
+                    raise TranslationTextTooLongError
             return value.replace(self.search, self.replacement)
         if value in self.prepared:
             return self.prepared[value]
@@ -281,7 +298,7 @@ def plan_bulk_units(
 
 def get_bulk_target(
     unit: Unit, target_state: int, replacement: BulkReplacement
-) -> tuple[list[str], int]:
+) -> tuple[list[str], int, bool]:
     """Prepare submitted text, normalizing empty alternatives as Unit.translate()."""
     old_target = unit.get_target_plurals()
     target = old_target
@@ -291,12 +308,23 @@ def get_bulk_target(
             target = [""] * len(old_target)
             state = STATE_EMPTY
     else:
-        target = [replacement.replace(value) for value in old_target]
+        max_length = get_translation_text_max_length(unit)
+        try:
+            target = [
+                replacement.replace(value, max_length=max_length)
+                for value in old_target
+            ]
+        except TranslationTextTooLongError:
+            return old_target, unit.state, True
         if target_state != -1 and (unit.state in EDITABLE_STATES or any(target)):
             state = target_state
     if target != old_target and unit.translation.component.is_multivalue:
         target = [value for value in target if value] or [""]
-    return target, state
+    if target != old_target and is_translation_text_change_too_long(
+        unit, target, old_target
+    ):
+        return old_target, unit.state, True
+    return target, state, False
 
 
 def plan_bulk_unit(
@@ -322,13 +350,7 @@ def plan_bulk_unit(
         unit, user, target_state, enforce_permissions=enforce_permissions
     ):
         old_target = unit.get_target_plurals()
-        target, state = get_bulk_target(unit, target_state, replacement)
-        if target != old_target and is_translation_text_change_too_long(
-            unit, target, old_target
-        ):
-            edit.too_long = True
-            target = old_target
-            state = unit.state
+        target, state, edit.too_long = get_bulk_target(unit, target_state, replacement)
         submitted_target = target
         if target != old_target:
             if not unit.translation.is_template:
