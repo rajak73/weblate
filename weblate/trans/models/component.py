@@ -5906,6 +5906,15 @@ class Component(  # ruff: ignore[too-many-public-methods]
                         )
                     }
                 )
+            if self.pk and self.component_set.exists():
+                raise ValidationError(
+                    {
+                        "repo": gettext(
+                            "Other components already link to this repository. "
+                            "Update those links before linking this component."
+                        )
+                    }
+                )
             # Push repo is not used with link
             for setting in ("push", "branch", "push_branch"):
                 if getattr(self, setting):

@@ -11566,6 +11566,29 @@ class ComponentAPITest(APIBaseTest):
         self.assertFalse(detail["push_on_update"])
         self.assertTrue(detail["auto_lock_error"])
 
+    def test_existing_link_chain_hides_private_repository_settings(self) -> None:
+        private = self.create_acl()
+        Component.objects.filter(pk=private.pk).update(
+            repo="https://private-chain.example/repository.git",
+            branch="private-chain-branch",
+            git_export="https://private-chain.example/export.git",
+        )
+        linked = self.create_link_existing(
+            name="Chained linked component", slug="chained-linked-component"
+        )
+        Component.objects.filter(pk=self.component.pk).update(
+            repo=private.get_repo_link_url(), linked_component=private
+        )
+        linked.refresh_from_db()
+        linked_kwargs = {"project__slug": self.project.slug, "slug": linked.slug}
+
+        self.assertFalse(get_anonymous().has_perm("meta:vcs.view", linked))
+        detail = self.client.get(reverse("api:component-detail", kwargs=linked_kwargs))
+        self.assertEqual(detail.status_code, 200)
+        for field in ("repo", "branch", "git_export", "linked_component"):
+            self.assertIsNone(detail.data[field], field)
+        self.assertNotIn("private-chain.example", str(detail.data))
+
     def test_get_lock(self) -> None:
         response = self.client.get(
             reverse("api:component-lock", kwargs=self.component_kwargs)

@@ -2395,6 +2395,22 @@ class ComponentValidationTest(RepoTestCase):
         ):
             self.component.full_clean()
 
+    def test_existing_link_owner_cannot_become_link(self) -> None:
+        self.project = self.component.project
+        self.create_link_existing(
+            name="Repository child",
+            slug="repository-child",
+            project=self.component.project,
+        )
+        target = self.create_po(name="Other repository", project=self.component.project)
+        self.component.repo = target.get_repo_link_url()
+        self.component.push = ""
+        self.component.branch = ""
+        with self.assertRaisesMessage(
+            ValidationError, "Other components already link to this repository."
+        ):
+            self.component.clean_repo_link()
+
     def test_private_repo_rejected(self) -> None:
         self.component.repo = "https://private.example/repo.git"
         with (

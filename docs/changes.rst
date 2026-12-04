@@ -9,6 +9,8 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Rejected chained :ref:`repository links <component-links>` and blocked repository operations on existing chains.
+
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility
