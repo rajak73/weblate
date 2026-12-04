@@ -9,6 +9,8 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Limited automatic translation triggered by screenshot assignments to the changed string.
+
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility
