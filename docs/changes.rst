@@ -9,6 +9,7 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Checked screenshot image formats and dimensions before image decoders process uploads.
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility
