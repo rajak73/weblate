@@ -34,6 +34,7 @@ from weblate.auth.data import SELECTION_ALL, SELECTION_MANUAL
 from weblate.auth.models import Group, Permission, Role, TeamMembership
 from weblate.auth.results import Denied
 from weblate.checks.flags import Flags
+from weblate.formats.base import UpdateError
 from weblate.formats.helpers import NamedBytesIO, format_csv_id_hash
 from weblate.formats.ttkit import CSVFormat, PoFormat, XliffFormat
 from weblate.lang.models import Language, Plural
@@ -2285,6 +2286,48 @@ class ImportSourceTest(ImportBaseTest):
 
 class ImportSourceCountTest(ImportBaseTest):
     test_file = TEST_POT_CHARSET
+
+    def test_failed_msgmerge_keeps_source_template(self) -> None:
+        self.component.new_base = "po/hello.pot"
+        self.component.save(update_fields=["new_base"])
+        filename = self.component.get_new_base_filename()
+        assert filename is not None
+        before = Path(filename).read_bytes()
+
+        with (
+            patch.object(
+                PoFormat,
+                "update_bilingual",
+                side_effect=UpdateError("msgmerge", "timed out"),
+            ),
+            self.assertRaises(UpdateError),
+            open(self.test_file, "rb") as handle,
+        ):
+            self.component.source_translation.handle_source(
+                self.get_request(), self.user, handle
+            )
+
+        self.assertEqual(Path(filename).read_bytes(), before)
+
+    def test_source_upload_deadline_stops_before_merge(self) -> None:
+        self.component.new_base = "po/hello.pot"
+        self.component.save(update_fields=["new_base"])
+        filename = self.component.get_new_base_filename()
+        assert filename is not None
+        before = Path(filename).read_bytes()
+
+        with (
+            patch("weblate.trans.models.translation.monotonic", side_effect=[0, 301]),
+            patch.object(PoFormat, "update_bilingual") as update,
+            self.assertRaisesRegex(UpdateError, "timed out"),
+            open(self.test_file, "rb") as handle,
+        ):
+            self.component.source_translation.handle_source(
+                self.get_request(), self.user, handle
+            )
+
+        update.assert_not_called()
+        self.assertEqual(Path(filename).read_bytes(), before)
 
     def assert_import_commits_only_updated_files(self) -> None:
         repository = self.component.repository

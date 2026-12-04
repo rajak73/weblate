@@ -9,6 +9,8 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Bounded the run time and output size of ``msgmerge`` when updating PO files from templates.
+
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility

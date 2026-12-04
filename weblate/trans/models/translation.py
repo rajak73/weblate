@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from datetime import UTC
 from itertools import batched, chain
 from pathlib import Path
+from time import monotonic
 from typing import (
     TYPE_CHECKING,
     BinaryIO,
@@ -48,6 +49,7 @@ from weblate.formats.base import (
     MAX_DECLARED_LANGUAGES,
     TranslationFormat,
     UnitNotFoundError,
+    UpdateError,
 )
 from weblate.formats.helpers import CONTROLCHARS, NamedBytesIO
 from weblate.formats.limits import translation_max_size
@@ -116,6 +118,7 @@ from weblate.utils.change_origin import (
 )
 from weblate.utils.errors import log_handled_exception, report_error, report_message
 from weblate.utils.html import format_html_join_comma
+from weblate.utils.limited_command import MSGMERGE_TIMEOUT
 from weblate.utils.regex import regex_match
 from weblate.utils.render import render_repository_template
 from weblate.utils.site import get_site_url
@@ -2774,14 +2777,20 @@ class Translation(
             ) as temp:
                 temp.write(filecopy)
 
+            updated = False
             try:
                 # Prepare msgmerge args based on add-ons (if configured)
                 args = self.component.file_format_cls.get_msgmerge_args(component)
                 repo_temp_dir = component.repository.get_repo_temp_dir()
+                deadline = monotonic() + MSGMERGE_TIMEOUT
                 # Update translation files
                 for translation in component.translation_set.exclude(
                     language=component.source_language
                 ):
+                    remaining = deadline - monotonic()
+                    if remaining <= 0:
+                        msg = "msgmerge"
+                        raise UpdateError(msg, "timed out")
                     filename = translation.get_filename()
                     component.file_format_cls.update_bilingual(
                         filename,
@@ -2789,11 +2798,13 @@ class Translation(
                         args=args,
                         file_format_params=component.file_format_params,
                         repo_temp_dir=repo_temp_dir,
+                        timeout=remaining,
                     )
                     filenames.extend(translation.filenames)
+                updated = True
             finally:
                 if os.path.exists(temp.name):
-                    filename = component.get_new_base_filename()
+                    filename = component.get_new_base_filename() if updated else None
                     if filename is not None:
                         os.replace(temp.name, filename)
                         filenames.append(filename)
