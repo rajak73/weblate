@@ -9,6 +9,8 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Preserved committed translation content when :ref:`addon-weblate.git.squash` reorders per-author commits.
+
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility
