@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+from unittest.mock import patch
+
 from django.conf import settings
 from django.test import TestCase
 from django.urls import reverse
@@ -17,6 +19,16 @@ from weblate.utils.state import STATE_READONLY
 
 
 class SuggestionsTest(ReusableViewTestCase):
+    def test_incomplete_display_checks_are_visible(self) -> None:
+        self.add_suggestion_1()
+        translate_url = reverse("translate", kwargs=self.kw_translation)
+        with patch(
+            "weblate.trans.templatetags.translations.SUGGESTION_CHECK_DISPLAY_CPU_SECONDS",
+            0,
+        ):
+            response = self.client.get(f"{translate_url}?offset=1")
+        self.assertContains(response, "Some suggestion checks could not be completed.")
+
     def add_suggestion_1(self):
         return self.edit_unit("Hello, world!\n", "Nazdar svete!\n", suggest="yes")
 

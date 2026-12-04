@@ -9,6 +9,8 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Limited CPU spent displaying :ref:`suggestion <suggestions>` quality checks across a page with many independent alternatives.
+
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility
