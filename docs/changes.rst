@@ -9,6 +9,8 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Bounded glossary match highlighting and tooltip output in the translation editor.
+
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility

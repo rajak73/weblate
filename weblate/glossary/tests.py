@@ -13,7 +13,7 @@ from copy import deepcopy
 from io import BytesIO, StringIO
 from pathlib import Path
 from typing import TYPE_CHECKING
-from unittest.mock import patch
+from unittest.mock import Mock, PropertyMock, patch
 
 from celery.exceptions import Retry
 from django.core.cache import cache
@@ -816,6 +816,61 @@ class GlossaryTest(ReusableViewTestCase):
         self.assertEqual(len(matches), 1)
         self.assertEqual(set(matches[0].matched_sources or ()), {"salutation", "hello"})
         self.assertEqual(len(matches[0].glossary_positions), 2)
+
+    def test_excessive_glossary_matches_are_ignored(self) -> None:
+        with self.captureOnCommitCallbacks(execute=True):
+            self.add_term("thank", "děkujeme")
+        unit = self.get_unit("Thank you for using Weblate.")
+        unit.source = "thank " * 9
+        unit.glossary_terms = None
+
+        with patch("weblate.glossary.models.MAX_GLOSSARY_MATCHES", 8):
+            self.assertEqual(get_glossary_terms(unit), [])
+
+    def test_native_matcher_is_not_called_when_source_exceeds_budget(self) -> None:
+        with self.captureOnCommitCallbacks(execute=True):
+            self.add_term("thank", "děkujeme")
+        unit = self.get_unit("Thank you for using Weblate.")
+        unit.source = "thank " * 9
+        unit.glossary_terms = None
+
+        with (
+            patch("weblate.glossary.models.MAX_GLOSSARY_NATIVE_MATCHES", 8),
+            patch(
+                "weblate.trans.models.project.Project.glossary_automaton",
+                new_callable=PropertyMock,
+            ) as automaton,
+        ):
+            self.assertEqual(get_glossary_terms(unit), [])
+            automaton.return_value.find_matches_as_indexes.assert_not_called()
+
+    def test_large_glossary_keeps_sparse_nonoverlapping_matches(self) -> None:
+        with self.captureOnCommitCallbacks(execute=True):
+            self.add_term("thank", "děkujeme")
+            self.add_term("hello", "ahoj")
+        unit = self.get_unit("Thank you for using Weblate.")
+        unit.source = "thank"
+        unit.glossary_terms = None
+        matcher = Mock()
+        matcher.find_matches_as_indexes.side_effect = (
+            self.project.glossary_automaton.find_matches_as_indexes
+        )
+
+        with (
+            patch("weblate.glossary.models.MAX_GLOSSARY_NATIVE_MATCHES", 8),
+            patch(
+                "weblate.trans.models.project.Project.glossary_automaton",
+                new_callable=PropertyMock,
+                return_value=matcher,
+            ),
+        ):
+            self.assertEqual(
+                unit_sources_and_positions(get_glossary_terms(unit)),
+                {("thank", ((0, 5),))},
+            )
+        matcher.find_matches_as_indexes.assert_called_once_with(
+            "thank", overlapping=False
+        )
 
     def test_get_terms(self) -> None:
         with self.captureOnCommitCallbacks(execute=True):
