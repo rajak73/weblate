@@ -361,6 +361,12 @@ and terminate the plan. Termination requires an active or trial billing plan
 and a workspace with no projects. Billing notification e-mails are sent to these
 users.
 
+When the last project is removed and no active user can manage the workspace
+billing, Weblate gives the project's administrators workspace ownership so they
+can terminate the plan. Removing a project does not grant ownership while an
+active workspace manager exists. Removing the last project does not revoke
+workspace memberships granted previously.
+
 Administrative plan overrides, trial extensions, and Libre hosting approvals
 require the site-wide :guilabel:`Manage billing` permission (``billing.manage``).
 

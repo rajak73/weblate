@@ -1770,6 +1770,10 @@ def record_project_bill(
             # Do the owners sync only for the last project
             if billing.get_projects_queryset().exclude(pk=instance.pk).exists():
                 continue
+            # Project administrators need workspace access only when nobody
+            # can manage the billing after this project is removed.
+            if billing.workspace.users_with_permission("workspace.edit").exists():
+                continue
             # Keep workspace access when the last project in a billing is removed.
             owners_group = billing.workspace.get_owners_group()
             existing_owners = set(owners_group.user_set.values_list("id", flat=True))

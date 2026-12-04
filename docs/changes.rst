@@ -9,6 +9,8 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Prevented project administrators from gaining :ref:`workspace billing <workspace-billing>` access by removing the last project while an active workspace manager exists.
+
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility
