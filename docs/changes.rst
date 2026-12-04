@@ -9,6 +9,8 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Kept :ref:`translation memory <translation-memory>` from another component when reusing an old project or category path.
+
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility

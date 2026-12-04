@@ -76,6 +76,42 @@ FILE_SCOPE_TYPES = (
 )
 
 
+def get_component_scope_query(project_id: int, component_id: int | None) -> Q:
+    """
+    Select automatic scopes a component can claim for entries of its origin.
+
+    The origin does not identify the component on its own: entries keep the old
+    path when a project or category is renamed and another project can reuse it
+    later. Project, shared and workspace scopes are therefore matched only
+    within the owning project. A different live component can reuse the same
+    origin within one project after a category rename. Personal scopes have no
+    project, so these are matched only when unattributed or attributed to the
+    component.
+    """
+    attribution = Q(source_component_id=component_id) | Q(source_component__isnull=True)
+    return attribution & (
+        Q(scope=MemoryScope.SCOPE_PROJECT, project_id=project_id)
+        | Q(
+            scope__in=(MemoryScope.SCOPE_SHARED, MemoryScope.SCOPE_WORKSPACE),
+            source_project_id=project_id,
+        )
+        | Q(scope=MemoryScope.SCOPE_USER)
+    )
+
+
+def is_component_scope(
+    scope: MemoryScope, project_id: int, component_id: int | None
+) -> bool:
+    """Check a loaded scope the same way as get_component_scope_query does."""
+    if scope.source_component_id not in {None, component_id}:
+        return False
+    if scope.scope == MemoryScope.SCOPE_PROJECT:
+        return scope.project_id == project_id
+    if scope.scope in {MemoryScope.SCOPE_SHARED, MemoryScope.SCOPE_WORKSPACE}:
+        return scope.source_project_id == project_id
+    return scope.scope == MemoryScope.SCOPE_USER
+
+
 @app.task(trail=False)
 def import_memory(project_id: int, component_id: int | None = None) -> None:
     # ruff: ignore[import-outside-top-level]
@@ -730,6 +766,7 @@ def update_memory(  # ruff: ignore[too-many-arguments]
     )
     memory_objects = Memory.objects.using("default")
     memory_scope_objects = MemoryScope.objects.db_manager("default")
+    component_scopes = get_component_scope_query(project_id, component_id)
     check_matching = True
     memory_status = get_memory_status(project, unit_state)
     if memory_status == Memory.STATUS_ACTIVE:
@@ -744,10 +781,12 @@ def update_memory(  # ruff: ignore[too-many-arguments]
             )
             matching_memory.alias(
                 memory_has_scope=matching_memory.get_has_scope_exists()
-            ).filter(memory_has_scope=False, legacy_from_file=False).delete()
-            matching_memory.delete_scope(
-                Q(scope__in=AUTOMATIC_SCOPE_TYPES), delete_legacy=False
-            )
+            ).filter(
+                Q(legacy_project_id=project_id) | Q(legacy_project__isnull=True),
+                memory_has_scope=False,
+                legacy_from_file=False,
+            ).delete()
+            matching_memory.delete_scope(component_scopes, delete_legacy=False)
             check_matching = False
     else:
         memory_status = Memory.STATUS_PENDING
@@ -764,10 +803,13 @@ def update_memory(  # ruff: ignore[too-many-arguments]
                 source_language_id=source_language_id,
                 target_language_id=target_language_id,
             )
-            .filter_scope(Q(scope__in=AUTOMATIC_SCOPE_TYPES))
+            .filter_scope(component_scopes)
             .prefetch_related("scopes")
         ):
-            associate_memory_scopes(matching, component_id)
+            matching = split_component_scopes_for_status_update(
+                matching, memory_status, project_id, component_id
+            )
+            associate_memory_scopes(matching, project_id, component_id)
             matching = collect_status_update(matching, memory_status, to_update)
 
             categories = get_memory_categories(matching)
@@ -1110,6 +1152,46 @@ def split_automatic_scopes_from_file_memory(memory: Memory, status: int) -> Memo
     return automatic_memory
 
 
+def split_component_scopes_for_status_update(
+    memory: Memory, status: int, project_id: int, component_id: int | None
+) -> Memory:
+    """Keep another component's scopes on their original status row."""
+    if memory.status == status:
+        return memory
+    scopes = list(memory.scopes.all())
+    if all(is_component_scope(scope, project_id, component_id) for scope in scopes):
+        return memory
+
+    with transaction.atomic(using="default"):
+        locked = Memory.objects.using("default").select_for_update().get(pk=memory.pk)
+        scopes = list(
+            MemoryScope.objects.using("default")
+            .select_for_update()
+            .filter(memory_id=memory.pk)
+        )
+        matching_ids = [
+            scope.pk
+            for scope in scopes
+            if is_component_scope(scope, project_id, component_id)
+        ]
+        if not matching_ids or len(matching_ids) == len(scopes):
+            return locked
+        separated = Memory.objects.using("default").create(
+            source_language_id=locked.source_language_id,
+            target_language_id=locked.target_language_id,
+            source=locked.source,
+            target=locked.target,
+            origin=locked.origin,
+            context=locked.context,
+            status=status,
+        )
+        MemoryScope.objects.using("default").filter(pk__in=matching_ids).update(
+            memory=separated
+        )
+        locked.normalize_legacy_owner()
+    return separated
+
+
 def collect_status_update(
     memory: Memory, status: int, to_update: list[Memory]
 ) -> Memory:
@@ -1146,11 +1228,11 @@ def normalize_compacted_memory_owner(memory: Memory) -> None:
     memory.normalize_legacy_owner()
 
 
-def associate_memory_scopes(memory: Memory, component_id: int) -> None:
+def associate_memory_scopes(memory: Memory, project_id: int, component_id: int) -> None:
     """Attach matching automatic scopes to their current source component."""
     to_update = []
     for scope in memory.scopes.all():
-        if scope.scope not in AUTOMATIC_SCOPE_TYPES:
+        if not is_component_scope(scope, project_id, component_id):
             continue
         if scope.source_component_id != component_id:
             scope.source_component_id = component_id
@@ -1186,6 +1268,12 @@ def get_group_matching_memory(
     components_by_key = {
         key: entry.get("component_id") for _, key, entry, _ in group_entries
     }
+    # All entries share the origin, so they come from a single component.
+    group_entry = group_entries[0][2]
+    project_id = group_entry["project_id"]
+    component_scopes = get_component_scope_query(
+        project_id, group_entry.get("component_id")
+    )
     existing = defaultdict(set)
     to_update: list[Memory] = []
     memory_objects = Memory.objects.using("default")
@@ -1207,7 +1295,7 @@ def get_group_matching_memory(
             target_language_id=target_language_id,
         )
         if hasattr(matches, "filter_scope"):
-            matches = matches.filter_scope(Q(scope__in=AUTOMATIC_SCOPE_TYPES))
+            matches = matches.filter_scope(component_scopes)
         if hasattr(matches, "prefetch_related"):
             matches = matches.prefetch_related("scopes")
         for matching in matches:
@@ -1221,8 +1309,11 @@ def get_group_matching_memory(
             if key not in expected_key_set:
                 continue
             component_id = components_by_key[key]
+            matching = split_component_scopes_for_status_update(
+                matching, statuses[key], project_id, component_id
+            )
             if component_id is not None:
-                associate_memory_scopes(matching, component_id)
+                associate_memory_scopes(matching, project_id, component_id)
             matching = collect_status_update(matching, statuses[key], to_update)
             existing[key].update(get_memory_categories(matching))
 
