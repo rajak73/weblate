@@ -9,6 +9,8 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Bounded HTML parsing in the :ref:`unsafe HTML check <check-safe-html>` and :ref:`its autofixer <autofix-html>`.
+
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility
