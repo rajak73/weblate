@@ -9,6 +9,8 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Rejected repository hostnames that could inject entries into shared SSH host-key trust.
+
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility
