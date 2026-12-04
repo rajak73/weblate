@@ -9,6 +9,8 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Bounded error-message URL redaction work for :ref:`uploaded files <upload>` containing long words.
+
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility
