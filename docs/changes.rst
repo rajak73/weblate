@@ -9,6 +9,7 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Rejected newline-containing source paths in the Django gettext add-on before extraction.
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility
