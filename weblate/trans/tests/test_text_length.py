@@ -99,6 +99,34 @@ class TranslateTextLengthTest(ViewTestCase):
         with self.assertRaises(TranslationTextTooLongError):
             validate_translation_text_length(unit, unit.get_target_plurals())
 
+    def test_rejects_excessive_autofix_growth(self) -> None:
+        unit = self.get_unit(SOURCE)
+        limit = get_translation_text_max_length(unit)
+        with (
+            patch(
+                "weblate.trans.models.unit.fix_target",
+                return_value=(["B" * (limit * 3)], []),
+            ),
+            self.assertRaises(TranslationTextTooLongError),
+        ):
+            unit.translate(self.user, "B" * limit, STATE_TRANSLATED)
+        unit.refresh_from_db()
+        self.assertEqual(unit.target, "")
+
+    def test_skipped_validation_keeps_submitted_text(self) -> None:
+        unit = self.get_unit(SOURCE)
+        submitted = "B" * 10
+        limit = get_translation_text_max_length(unit)
+        with patch(
+            "weblate.trans.models.unit.fix_target",
+            return_value=(["B" * (limit * 3)], []),
+        ):
+            unit.translate(
+                self.user, submitted, STATE_TRANSLATED, validate_length=False
+            )
+        unit.refresh_from_db()
+        self.assertEqual(unit.target, submitted)
+
     def test_editor_keeps_all_stored_alternatives(self) -> None:
         unit = self.get_unit(LINKED_SOURCE)
         alternatives = [f"Stored alternative {index}." for index in range(150)]
@@ -351,6 +379,17 @@ class TranslateTextLengthTest(ViewTestCase):
         unit.refresh_from_db()
         # The trailing newline is added by an autofix from the source string
         self.assertEqual(unit.target, f"{replacement}\n")
+
+    def test_bulk_preview_reports_excessive_autofix_growth(self) -> None:
+        short, _long, replacement = self.prepare_bulk_replace()
+        too_long: set[int] = set()
+        with patch(
+            "weblate.trans.bulk.fix_target",
+            return_value=(["B" * (len(replacement) * 3)], []),
+        ):
+            count = self.bulk_replace([short], replacement, too_long)
+        self.assertEqual(count, 0)
+        self.assertEqual(too_long, {short.pk})
 
     def test_bulk_replace_preview_reports_oversized_result(self) -> None:
         short, long, replacement = self.prepare_bulk_replace()

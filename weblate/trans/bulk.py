@@ -23,6 +23,7 @@ from weblate.trans.models.pending import PendingUnitChange
 from weblate.trans.models.source import propagate_parent_change, source_operation
 from weblate.trans.validators import (
     TranslationTextTooLongError,
+    is_autofixed_text_too_long,
     is_translation_text_change_too_long,
 )
 from weblate.utils.bulk_regex import regex_session, replace_regex, validate_regex
@@ -333,6 +334,10 @@ def plan_bulk_unit(
         if target != old_target:
             if not unit.translation.is_template:
                 target, _fixups = fix_target(target, unit)
+                if is_autofixed_text_too_long(unit, target, submitted_target):
+                    edit.too_long = True
+                    target = old_target
+                    state = unit.state
             if not any(target):
                 if unit.is_source:
                     target = old_target

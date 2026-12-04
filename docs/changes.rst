@@ -9,6 +9,8 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Bounded translation growth caused by automatic fixups.
+
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility
