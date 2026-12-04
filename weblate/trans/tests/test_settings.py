@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 from importlib import import_module
+from pathlib import Path
 from typing import TYPE_CHECKING, cast
 from unittest.mock import patch
 from urllib.parse import urlencode
@@ -2390,6 +2391,26 @@ class SettingsTest(ReusableViewTestCase):
             form_init_index,
             "Component row should be locked before the bound settings form is created",
         )
+
+    def test_rejected_component_settings_restore_checkout_remote(self) -> None:
+        self.project.add_user(self.user, "Administration")
+        url = reverse("settings", kwargs=self.kw_component)
+        response = self.client.get(url)
+        data = get_form_data(response.context["form"].initial)
+        data["name"] = ""
+        config = Path(self.component.full_path, ".git", "config")
+        original = config.read_text(encoding="utf-8")
+
+        def mutate_remote(instance: Component) -> None:
+            instance.repository.configure_remote(
+                "https://example.com/rejected.git", "", instance.branch
+            )
+
+        with patch.object(Component, "clean", autospec=True, side_effect=mutate_remote):
+            response = self.client.post(url, data)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(config.read_text(encoding="utf-8"), original)
 
     def test_component_post_acquires_repository_lock_before_row_lock(self) -> None:
         self.project.add_user(self.user, "Administration")

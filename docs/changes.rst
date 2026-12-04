@@ -9,6 +9,8 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Kept rejected :ref:`component repository settings <component-repo>` from changing an existing checkout's remote.
+
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility
