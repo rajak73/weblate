@@ -9,6 +9,8 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Bounded styled Android string extraction during Kotlin SDK publication.
+
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility
