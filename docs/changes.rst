@@ -9,6 +9,7 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Avoided duplicate joins when filtering assigned :ref:`screenshots <screenshots>` by strings.
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility
