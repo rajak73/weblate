@@ -22,6 +22,7 @@ from weblate.formats.models import FILE_FORMATS
 from weblate.trans.alerts.base import AlertSeverity, BaseAlert, MultiAlert
 from weblate.trans.alerts.registry import register
 from weblate.trans.util import PLURAL_SEPARATOR
+from weblate.utils.render_engine import render_series
 from weblate.utils.requests import (
     format_validation_error,
     get_uri_error,
@@ -283,17 +284,20 @@ class BrokenBrowserURL(BaseAlert):
 
             unit = allunits.exclude(location="").first()
             if unit:
-                for _location, filename, line in unit.get_locations():
-                    location_link = component.get_repoweb_link(filename, line)
-                    if location_link is None:
-                        continue
-                    location_error = _get_validated_uri_error(
-                        location_link,
-                        validators=(WeblateURLValidator(),),
-                    )
-                    if location_error:
-                        return {"link": location_link, "error": location_error}
-                    break
+                with render_series() as series:
+                    for _location, filename, line in unit.get_locations():
+                        if series.exhausted:
+                            break
+                        location_link = component.get_repoweb_link(filename, line)
+                        if location_link is None:
+                            continue
+                        location_error = _get_validated_uri_error(
+                            location_link,
+                            validators=(WeblateURLValidator(),),
+                        )
+                        if location_error:
+                            return {"link": location_link, "error": location_error}
+                        break
 
         if component.repoweb_translations:
             translation = (

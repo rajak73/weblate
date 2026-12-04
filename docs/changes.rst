@@ -9,6 +9,8 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Shared the :ref:`template <markup>` work and time limits across source location links on a page or notification.
+
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility
