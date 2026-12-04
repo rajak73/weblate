@@ -9,6 +9,8 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Pinned Git HTTPS connections to validated addresses even when URL host normalization differs between Python and libcurl.
+
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility
