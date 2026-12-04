@@ -9,6 +9,8 @@ Weblate 2026.12.2
 
 .. rubric:: Security fixes
 
+* Stopped :ref:`vcs-mercurial` from reading a repository :file:`.hgignore` that can include files outside the checkout.
+
 .. rubric:: Bug fixes
 
 .. rubric:: Compatibility
