@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import copy
 import pickle  # ruff: ignore[suspicious-pickle-import]
-from typing import Any
+from collections import UserString
+from typing import Any, Self
 from unittest.mock import patch
 
 from django.core.exceptions import ValidationError
@@ -543,6 +544,36 @@ class TranslateTextLengthTest(ViewTestCase):
         self.assertGreater(skipped, 0)
         self.assertEqual(result, {"skipped_too_long": skipped})
         self.assertFalse(translation.unit_set.filter(target__startswith="@@@").exists())
+
+    def test_pseudolocale_skips_before_repeating_variable_text(self) -> None:
+        class GuardedText(UserString):
+            def __mul__(self, count: int) -> Self:
+                if count > 100:
+                    msg = "oversized text was allocated"
+                    raise AssertionError(msg)
+                return type(self)(self.data * count)
+
+        translation = self.get_translation()
+        addon = PseudolocaleAddon.create(
+            acting_user=get_test_actor(self),
+            component=self.component,
+            configuration={
+                "source": self.component.source_translation.pk,
+                "target": translation.pk,
+                "var_prefix": "_",
+                "var_multiplier": 10,
+            },
+            run=False,
+        )
+        addon.instance.configuration["var_prefix"] = GuardedText("_")
+        with patch(
+            "weblate.addons.generate.get_translation_text_max_length",
+            return_value=5,
+        ):
+            result = addon.daily_component(self.component)
+
+        self.assertIsNotNone(result)
+        self.assertFalse(translation.unit_set.filter(target__startswith="_").exists())
 
     def test_bulk_edit_automation_result_reports_skipped(self) -> None:
         validate_result(

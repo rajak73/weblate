@@ -21,7 +21,10 @@ from weblate.addons.forms import GenerateForm, PseudolocaleAddonForm
 from weblate.checks.flags import Flags
 from weblate.trans.actions import ActionEvents
 from weblate.trans.models import Translation
-from weblate.trans.validators import TranslationTextTooLongError
+from weblate.trans.validators import (
+    TranslationTextTooLongError,
+    get_translation_text_max_length,
+)
 from weblate.utils.errors import report_error
 from weblate.utils.render import render_template
 from weblate.utils.site import get_site_url
@@ -263,12 +266,31 @@ class LocaleGenerateAddonBase(BaseAddon):
                             last_string = source_string
                         else:
                             source_strings[i] = last_string
-                    new_strings = []
-                    for source in source_strings:
-                        multi = int(var_multiplier * len(source))
-                        new_strings.append(
-                            f"{prefix}{var_prefix * multi}{source}{var_suffix * multi}{suffix}"
+                    multipliers = [
+                        max(0, int(var_multiplier * len(source)))
+                        for source in source_strings
+                    ]
+                    max_length = get_translation_text_max_length(unit)
+                    if any(
+                        len(source)
+                        + len(prefix)
+                        + len(suffix)
+                        + multi * (len(var_prefix) + len(var_suffix))
+                        > max_length
+                        and (prefix or suffix or (multi and (var_prefix or var_suffix)))
+                        for source, multi in zip(
+                            source_strings, multipliers, strict=True
                         )
+                    ):
+                        if too_long_unit_ids is not None:
+                            too_long_unit_ids.add(unit.pk)
+                        continue
+                    new_strings = [
+                        f"{prefix}{var_prefix * multi}{source}{var_suffix * multi}{suffix}"
+                        for source, multi in zip(
+                            source_strings, multipliers, strict=True
+                        )
+                    ]
                     target_strings = unit.get_target_plurals()
                     if new_strings != target_strings or unit.state < STATE_TRANSLATED:
                         try:

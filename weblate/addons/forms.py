@@ -1798,6 +1798,7 @@ class PseudolocaleAddonForm(BaseAddonForm):
         label=gettext_lazy("Prepended variable text"),
         required=False,
         initial="",
+        max_length=100,
     )
     suffix = forms.CharField(
         label=gettext_lazy("Appended static text"),
@@ -1808,11 +1809,14 @@ class PseudolocaleAddonForm(BaseAddonForm):
         label=gettext_lazy("Appended variable text"),
         required=False,
         initial="",
+        max_length=100,
     )
     var_multiplier = forms.FloatField(
         label=gettext_lazy("Variable text multiplier"),
         required=False,
         initial=0.1,
+        min_value=0,
+        max_value=10,
         help_text=gettext_lazy(
             "How many times to repeat the variable text depending on "
             "the length of the source string."
